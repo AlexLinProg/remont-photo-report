@@ -1,0 +1,108 @@
+from pathlib import Path
+
+from reportlab.lib.colors import HexColor, white
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+
+from .model import Brand, Report
+
+FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
+FONT = "DejaVu"
+FONT_BOLD = "DejaVu-Bold"
+
+PAGE_W, PAGE_H = A4
+MARGIN = 15 * mm
+HEADER_H = 24 * mm
+GRAY = HexColor("#666666")
+
+MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля",
+          "августа", "сентября", "октября", "ноября", "декабря"]
+
+
+def register_fonts():
+    if FONT in pdfmetrics.getRegisteredFontNames():
+        return
+    pdfmetrics.registerFont(TTFont(FONT, str(FONTS_DIR / "DejaVuSans.ttf")))
+    pdfmetrics.registerFont(TTFont(FONT_BOLD, str(FONTS_DIR / "DejaVuSans-Bold.ttf")))
+
+
+def format_day(d):
+    return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+
+
+class _Builder:
+    def __init__(self, report: Report, brand: Brand, out):
+        register_fonts()
+        self.report = report
+        self.brand = brand
+        self.color = HexColor(brand.color)
+        self.c = canvas.Canvas(out, pagesize=A4)
+        self.c.setTitle(f"Фотоотчёт: {report.object_name}")
+        self.c.setAuthor(brand.name)
+        self.width = PAGE_W - 2 * MARGIN
+        self.y = 0
+
+    def build(self):
+        self._new_page()
+        self._info()
+        self.c.save()
+
+    def _new_page(self):
+        if self.y:
+            self.c.showPage()
+        self._header()
+        self.y = PAGE_H - HEADER_H - 10 * mm
+
+    def _header(self):
+        c = self.c
+        c.setFillColor(self.color)
+        c.rect(0, PAGE_H - HEADER_H, PAGE_W, HEADER_H, stroke=0, fill=1)
+        text_x = MARGIN
+        if self.brand.logo:
+            logo = ImageReader(self.brand.logo)
+            box = HEADER_H - 8 * mm
+            iw, ih = logo.getSize()
+            scale = min(box / iw, box / ih)
+            w, h = iw * scale, ih * scale
+            c.setFillColor(white)
+            c.roundRect(MARGIN - 1 * mm, PAGE_H - HEADER_H + 3 * mm, w + 2 * mm, box + 2 * mm, 2 * mm,
+                        stroke=0, fill=1)
+            c.drawImage(logo, MARGIN, PAGE_H - HEADER_H + 4 * mm + (box - h) / 2, w, h, mask="auto")
+            text_x = MARGIN + w + 6 * mm
+        c.setFillColor(white)
+        c.setFont(FONT_BOLD, 15)
+        c.drawString(text_x, PAGE_H - 12 * mm, self.brand.name)
+        if self.brand.phone:
+            c.setFont(FONT, 10)
+            c.drawString(text_x, PAGE_H - 18 * mm, self.brand.phone)
+
+    def _info(self):
+        c = self.c
+        c.setFillColor(self.color)
+        c.setFont(FONT_BOLD, 20)
+        c.drawString(MARGIN, self.y, "Фотоотчёт")
+        self.y -= 10 * mm
+        rows = [("Объект", self.report.object_name),
+                ("Этап", self.report.stage),
+                ("Дата", format_day(self.report.day))]
+        label_w = 22 * mm
+        for label, value in rows:
+            c.setFillColor(GRAY)
+            c.setFont(FONT, 10)
+            c.drawString(MARGIN, self.y, label)
+            c.setFillColor(HexColor("#222222"))
+            c.setFont(FONT, 11)
+            for line in simpleSplit(value, FONT, 11, self.width - label_w):
+                c.drawString(MARGIN + label_w, self.y, line)
+                self.y -= 5.5 * mm
+            self.y -= 1.5 * mm
+        self.y -= 4 * mm
+
+
+def build_pdf(report: Report, brand: Brand, out):
+    """out - путь к файлу или файловый объект (BytesIO)."""
+    _Builder(report, brand, out).build()
