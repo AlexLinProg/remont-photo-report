@@ -8,7 +8,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from .model import Brand, Report
+from .model import Brand, PhotoPair, Report
 
 FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
 FONT = "DejaVu"
@@ -18,6 +18,10 @@ PAGE_W, PAGE_H = A4
 MARGIN = 15 * mm
 HEADER_H = 24 * mm
 GRAY = HexColor("#666666")
+LIGHT = HexColor("#eeeeee")
+PHOTO_H = 72 * mm
+GAP = 6 * mm
+BOTTOM = MARGIN + 10 * mm
 
 MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля",
           "августа", "сентября", "октября", "ноября", "декабря"]
@@ -49,6 +53,8 @@ class _Builder:
     def build(self):
         self._new_page()
         self._info()
+        for pair in self.report.pairs:
+            self._pair(pair)
         self.c.save()
 
     def _new_page(self):
@@ -101,6 +107,44 @@ class _Builder:
                 self.y -= 5.5 * mm
             self.y -= 1.5 * mm
         self.y -= 4 * mm
+
+    def _ensure(self, height):
+        if self.y - height < BOTTOM:
+            self._new_page()
+
+    def _pair(self, pair: PhotoPair):
+        c = self.c
+        col_w = (self.width - GAP) / 2
+        caption = simpleSplit(pair.caption, FONT, 10, self.width) if pair.caption else []
+        self._ensure(7 * mm + PHOTO_H + len(caption) * 5 * mm + 8 * mm)
+        for i, (label, path) in enumerate((("До", pair.before), ("После", pair.after))):
+            x = MARGIN + i * (col_w + GAP)
+            c.setFillColor(self.color)
+            c.setFont(FONT_BOLD, 11)
+            c.drawString(x, self.y, label)
+            self._photo(path, x, self.y - 3 * mm - PHOTO_H, col_w, PHOTO_H)
+        self.y -= 3 * mm + PHOTO_H + 6 * mm
+        c.setFillColor(HexColor("#222222"))
+        c.setFont(FONT, 10)
+        for line in caption:
+            c.drawString(MARGIN, self.y, line)
+            self.y -= 5 * mm
+        self.y -= 6 * mm
+
+    def _photo(self, path, x, y, w, h):
+        c = self.c
+        if not path:
+            c.setFillColor(LIGHT)
+            c.rect(x, y, w, h, stroke=0, fill=1)
+            c.setFillColor(GRAY)
+            c.setFont(FONT, 10)
+            c.drawCentredString(x + w / 2, y + h / 2, "нет фото")
+            return
+        img = ImageReader(path)
+        iw, ih = img.getSize()
+        scale = min(w / iw, h / ih)
+        dw, dh = iw * scale, ih * scale
+        c.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
 
 
 def build_pdf(report: Report, brand: Brand, out):
