@@ -55,6 +55,8 @@ class _Builder:
         self._info()
         for pair in self.report.pairs:
             self._pair(pair)
+        if self.report.comment.strip():
+            self._comment()
         self.c.save()
 
     def _new_page(self):
@@ -145,6 +147,23 @@ class _Builder:
         scale = min(w / iw, h / ih)
         dw, dh = iw * scale, ih * scale
         c.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+
+    def _comment(self):
+        c = self.c
+        lines = []
+        for par in self.report.comment.strip().splitlines():
+            lines += simpleSplit(par, FONT, 11, self.width) or [""]
+        self._ensure(8 * mm + 6 * mm * min(len(lines), 3))
+        c.setFillColor(self.color)
+        c.setFont(FONT_BOLD, 12)
+        c.drawString(MARGIN, self.y, "Комментарий")
+        self.y -= 7 * mm
+        for line in lines:
+            self._ensure(6 * mm)
+            c.setFillColor(HexColor("#222222"))
+            c.setFont(FONT, 11)
+            c.drawString(MARGIN, self.y, line)
+            self.y -= 6 * mm
 
 
 def build_pdf(report: Report, brand: Brand, out):
