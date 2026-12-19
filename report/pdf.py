@@ -38,13 +38,38 @@ def format_day(d):
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
 
 
+class _NumberedCanvas(canvas.Canvas):
+    """Откладывает страницы до save(), чтобы написать «стр. N из M»."""
+
+    def __init__(self, *args, footer="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self._footer = footer
+        self._pages = []
+
+    def showPage(self):
+        self._pages.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        total = len(self._pages)
+        for num, state in enumerate(self._pages, 1):
+            self.__dict__.update(state)
+            self.setFillColor(GRAY)
+            self.setFont(FONT, 8)
+            self.drawString(MARGIN, MARGIN, self._footer)
+            self.drawRightString(PAGE_W - MARGIN, MARGIN, f"стр. {num} из {total}")
+            super().showPage()
+        super().save()
+
+
 class _Builder:
     def __init__(self, report: Report, brand: Brand, out):
         register_fonts()
         self.report = report
         self.brand = brand
         self.color = HexColor(brand.color)
-        self.c = canvas.Canvas(out, pagesize=A4)
+        footer = " · ".join(x for x in (brand.name, brand.phone) if x)
+        self.c = _NumberedCanvas(out, pagesize=A4, footer=footer)
         self.c.setTitle(f"Фотоотчёт: {report.object_name}")
         self.c.setAuthor(brand.name)
         self.width = PAGE_W - 2 * MARGIN
@@ -57,6 +82,7 @@ class _Builder:
             self._pair(pair)
         if self.report.comment.strip():
             self._comment()
+        self.c.showPage()
         self.c.save()
 
     def _new_page(self):
