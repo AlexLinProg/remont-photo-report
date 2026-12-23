@@ -9,6 +9,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from .model import Brand, PhotoPair, Report
+from .photos import prepare
 
 FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
 FONT = "DejaVu"
@@ -168,7 +169,7 @@ class _Builder:
             c.setFont(FONT, 10)
             c.drawCentredString(x + w / 2, y + h / 2, "нет фото")
             return
-        img = ImageReader(path)
+        img = prepare(path)
         iw, ih = img.getSize()
         scale = min(w / iw, h / ih)
         dw, dh = iw * scale, ih * scale
