@@ -8,6 +8,8 @@ NO_PHOTO = "Нет фото"
 SKIP = "Пропустить"
 MORE = "Ещё пара фото"
 DONE = "Готово"
+MAX_SHORT = 200
+MAX_LONG = 1500
 STAGES = ["Демонтаж", "Черновая отделка", "Чистовая отделка", "Электрика", "Сантехника"]
 
 
@@ -54,6 +56,12 @@ def _ask_before(draft, prefix=""):
 
 def handle_text(draft: Draft, text: str) -> Reply:
     text = text.strip()
+    if not text:
+        return Reply("Пусто, напиши текстом")
+    limit = MAX_LONG if draft.step == Step.COMMENT else MAX_SHORT
+    if len(text) > limit:
+        return Reply(f"Длинновато, уложись в {limit} символов")
+
     if draft.step == Step.OBJECT:
         draft.object_name = text
         draft.step = Step.STAGE
