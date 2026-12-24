@@ -15,6 +15,7 @@ from report.pdf import build_pdf
 from . import flow
 
 WORK_DIR = Path("out/bot")
+MAX_FILE = 20 * 1024 * 1024
 HELLO = ("Привет! Собираю фотоотчёт для клиента в один PDF: объект, этап, фото до и после, комментарий.\n\n"
          "/new - новый отчёт\n/cancel - отменить текущий")
 
@@ -58,16 +59,21 @@ async def cmd_cancel(message: Message):
     await message.answer("Отменил. Новый отчёт - /new", reply_markup=ReplyKeyboardRemove())
 
 
-@dp.message(F.photo)
+@dp.message(F.photo | F.document.mime_type.startswith("image/"))
 async def on_photo(message: Message, bot: Bot):
     draft = drafts.get(message.chat.id)
     if draft is None:
         await message.answer("Сначала начни отчёт: /new")
         return
+    # фото файлом приходит без сжатия, бывает и так удобнее
+    file = message.photo[-1] if message.photo else message.document
+    if file.file_size and file.file_size > MAX_FILE:
+        await message.answer("Файл больше 20 МБ, телеграм такой боту не отдаст. Пришли обычным фото")
+        return
     folder = chat_dir(message.chat.id)
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{message.message_id}.jpg"
-    await bot.download(message.photo[-1], destination=path)
+    path = folder / f"{message.message_id}.img"
+    await bot.download(file, destination=path)
     await process(message, flow.handle_photo(draft, str(path)))
 
 
