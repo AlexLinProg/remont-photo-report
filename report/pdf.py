@@ -1,5 +1,7 @@
+import logging
 from pathlib import Path
 
+from PIL import Image
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
@@ -11,7 +13,9 @@ from reportlab.pdfgen import canvas
 from .model import Brand, PhotoPair, Report
 from .photos import prepare
 
-FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
+log = logging.getLogger(__name__)
+
+FONTS_DIR =Path(__file__).resolve().parent.parent / "fonts"
 FONT = "DejaVu"
 FONT_BOLD = "DejaVu-Bold"
 
@@ -160,16 +164,26 @@ class _Builder:
             self.y -= 5 * mm
         self.y -= 6 * mm
 
-    def _photo(self, path, x, y, w, h):
+    def _placeholder(self, text, x, y, w, h):
         c = self.c
+        c.setFillColor(LIGHT)
+        c.rect(x, y, w, h, stroke=0, fill=1)
+        c.setFillColor(GRAY)
+        c.setFont(FONT, 10)
+        c.drawCentredString(x + w / 2, y + h / 2, text)
+
+    def _photo(self, path, x, y, w, h):
         if not path:
-            c.setFillColor(LIGHT)
-            c.rect(x, y, w, h, stroke=0, fill=1)
-            c.setFillColor(GRAY)
-            c.setFont(FONT, 10)
-            c.drawCentredString(x + w / 2, y + h / 2, "нет фото")
+            self._placeholder("нет фото", x, y, w, h)
             return
-        img = prepare(path)
+        try:
+            img = prepare(path)
+        except (OSError, ValueError, Image.DecompressionBombError) as e:
+            # один битый файл не должен ронять весь отчёт
+            log.warning("не открылось фото %s: %s", path, e)
+            self._placeholder("фото не открылось", x, y, w, h)
+            return
+        c = self.c
         iw, ih = img.getSize()
         scale = min(w / iw, h / ih)
         dw, dh = iw * scale, ih * scale
