@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import shutil
+from collections import defaultdict
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F
@@ -21,6 +22,8 @@ HELLO = ("Привет! Собираю фотоотчёт для клиента 
 
 dp = Dispatcher()
 drafts: dict[int, flow.Draft] = {}
+# альбом приходит пачкой апдейтов, которые идут параллельно. Замок держит порядок: первое фото - до, второе - после
+locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 brand = None
 
 
@@ -61,6 +64,11 @@ async def cmd_cancel(message: Message):
 
 @dp.message(F.photo | F.document.mime_type.startswith("image/"))
 async def on_photo(message: Message, bot: Bot):
+    async with locks[message.chat.id]:
+        await _on_photo(message, bot)
+
+
+async def _on_photo(message: Message, bot: Bot):
     draft = drafts.get(message.chat.id)
     if draft is None:
         await message.answer("Сначала начни отчёт: /new")
@@ -79,11 +87,12 @@ async def on_photo(message: Message, bot: Bot):
 
 @dp.message(F.text)
 async def on_text(message: Message):
-    draft = drafts.get(message.chat.id)
-    if draft is None:
-        await message.answer(HELLO)
-        return
-    await process(message, flow.handle_text(draft, message.text))
+    async with locks[message.chat.id]:
+        draft = drafts.get(message.chat.id)
+        if draft is None:
+            await message.answer(HELLO)
+            return
+        await process(message, flow.handle_text(draft, message.text))
 
 
 async def process(message: Message, reply: flow.Reply):
