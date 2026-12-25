@@ -91,12 +91,22 @@ async def process(message: Message, reply: flow.Reply):
     if not reply.build:
         return
     chat_id = message.chat.id
-    draft = drafts.pop(chat_id)
+    draft = drafts[chat_id]
+    report = draft.to_report()
     pdf_path = chat_dir(chat_id) / "otchet.pdf"
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    await asyncio.to_thread(build_pdf, draft.to_report(), brand, str(pdf_path))
-    await message.answer_document(FSInputFile(pdf_path, filename="Фотоотчёт.pdf"),
-                                  caption="Готово, можно пересылать клиенту. Новый отчёт - /new")
+    try:
+        await asyncio.to_thread(build_pdf, report, brand, str(pdf_path))
+        await message.answer_document(FSInputFile(pdf_path, filename=flow.filename(report)),
+                                      caption="Готово, можно пересылать клиенту. Новый отчёт - /new")
+    except Exception:
+        logging.exception("не собрался pdf")
+        # черновик не выкидываю, чтобы не собирать фото заново
+        draft.step = flow.Step.COMMENT
+        await message.answer("Не получилось собрать PDF( Пришли комментарий ещё раз, попробую снова. "
+                             "Или /cancel", reply_markup=keyboard([flow.SKIP]))
+        return
+    drafts.pop(chat_id, None)
     clean(chat_id)
 
 
