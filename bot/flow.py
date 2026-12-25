@@ -130,3 +130,11 @@ def _after_done(draft):
         return _ask_before(draft, "В паре нужно хотя бы одно фото. ")
     draft.step = Step.CAPTION
     return Reply("Подпиши пару: что сделали", [SKIP])
+
+
+def filename(report: Report):
+    # клиенту приходит файл с понятным именем, а не otchet.pdf
+    name = "".join(ch if ch.isalnum() or ch in " .,-" else " " for ch in report.object_name)
+    name = " ".join(name.split())[:60].strip(" .,-")
+    parts = ["Фотоотчёт", name, report.day.strftime("%d.%m.%Y")]
+    return " ".join(p for p in parts if p) + ".pdf"
